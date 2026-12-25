@@ -18,20 +18,21 @@ app.whenReady().then(() => {
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
 
 ipcMain.handle("jarvis:ai", async (_event, payload) => {
-  const { provider, apiKey, model, prompt, history = [] } = payload || {};
+  const { provider, apiKey, model, prompt, history = [], personality = "direto e prestativo" } = payload || {};
+  const systemPrompt = "Você é JARVIS, um assistente de desktop. Responda em português brasileiro, de forma clara e direta. Personalidade: " + personality + ". Ajude com música, organização e uso do computador. Nunca diga que executou ações que não foram realmente executadas.";
   if (!apiKey || !prompt) throw new Error("Configure a chave da IA e escreva uma mensagem.");
   let url, headers = { "Content-Type": "application/json" }, body;
   if (provider === "gemini") {
     url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model || "gemini-2.5-flash")}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    body = { contents: [...history, { role: "user", parts: [{ text: prompt }] }] };
+    body = { systemInstruction: { parts: [{ text: systemPrompt }] }, contents: [...history.map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })), { role: "user", parts: [{ text: prompt }] }] };
   } else if (provider === "claude") {
     url = "https://api.anthropic.com/v1/messages";
     headers = { ...headers, "x-api-key": apiKey, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" };
-    body = { model: model || "claude-sonnet-4-5", max_tokens: 1000, messages: [...history, { role: "user", content: prompt }] };
+    body = { model: model || "claude-sonnet-4-5", max_tokens: 1000, system: systemPrompt, messages: [...history.map(m => ({ role: m.role, content: m.content })), { role: "user", content: prompt }] };
   } else {
     url = "https://api.openai.com/v1/responses";
     headers.Authorization = `Bearer ${apiKey}`;
-    body = { model: model || "gpt-4.1-mini", input: prompt };
+    body = { model: model || "gpt-4.1-mini", instructions: systemPrompt, input: [...history.map(m => ({ role: m.role, content: [{ type: "input_text", text: m.content }] })), { role: "user", content: [{ type: "input_text", text: prompt }] }] };
   }
   const response = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
   const data = await response.json();
