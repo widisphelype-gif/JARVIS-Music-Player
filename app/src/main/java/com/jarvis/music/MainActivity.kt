@@ -12,7 +12,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,7 +26,6 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -52,18 +50,35 @@ class MainActivity : ComponentActivity() {
     private var player: ExoPlayer? = null
     private var speechRecognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
+    private var listeningStatus by mutableStateOf("Microfone desligado")
+    private var micPermissionLauncher: androidx.activity.result.ActivityResultLauncher<String>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        micPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) startListening()
+            else {
+                listeningStatus = "Permissão do microfone negada"
+                say("Preciso da permissão do microfone para ouvir você.")
+            }
+        }
+
         player = ExoPlayer.Builder(this).build()
         tts = TextToSpeech(this) { status ->
-            if (status == TextToSpeech.SUCCESS) tts?.language = Locale("pt", "BR")
+            if (status == TextToSpeech.SUCCESS) {
+                val result = tts?.setLanguage(Locale("pt", "BR"))
+                if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    listeningStatus = "Voz em português não disponível neste aparelho"
+                }
+            }
         }
+
         setContent {
             JarvisTheme {
                 JarvisScreen(
                     player = player!!,
-                    onSpeak = { say(it) },
+                    listeningStatus = listeningStatus,
                     onListen = { startListening() }
                 )
             }
@@ -76,58 +91,127 @@ class MainActivity : ComponentActivity() {
 
     private fun startListening() {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            listeningStatus = "Reconhecimento de voz indisponível"
             say("O reconhecimento de voz não está disponível neste aparelho.")
             return
         }
+
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 41)
+            listeningStatus = "Aguardando permissão do microfone"
+            micPermissionLauncher?.launch(Manifest.permission.RECORD_AUDIO)
             return
         }
-        speechRecognizer?.destroy()
-        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also { recognizer ->
-            recognizer.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) = Unit
-                override fun onBeginningOfSpeech() = Unit
-                override fun onRmsChanged(rmsdB: Float) = Unit
-                override fun onBufferReceived(buffer: ByteArray?) = Unit
-                override fun onEndOfSpeech() = Unit
-                override fun onError(error: Int) { }
-                override fun onEvent(eventType: Int, params: Bundle?) = Unit
-                override fun onPartialResults(partialResults: Bundle?) = Unit
-                override fun onResults(results: Bundle?) {
-                    val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        ?.firstOrNull().orEmpty().lowercase(Locale("pt", "BR"))
-                    handleVoiceCommand(phrase)
+
+        try {
+            if (speechRecognizer == null) {
+                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also { recognizer ->
+                    recognizer.setRecognitionListener(object : RecognitionListener {
+                        override fun onReadyForSpeech(params: Bundle?) {
+                            listeningStatus = "Estou ouvindo... fale agora"
+                        }
+
+                        override fun onBeginningOfSpeech() {
+                            listeningStatus = "Ouvindo sua voz..."
+                        }
+
+                        override fun onRmsChanged(rmsdB: Float) = Unit
+                        override fun onBufferReceived(buffer: ByteArray?) = Unit
+
+                        override fun onEndOfSpeech() {
+                            listeningStatus = "Entendi sua fala, processando..."
+                        }
+
+                        override fun onError(error: Int) {
+                            listeningStatus = when (error) {
+                                SpeechRecognizer.ERROR_AUDIO -> "Erro no áudio. Verifique o microfone."
+                                SpeechRecognizer.ERROR_CLIENT -> "Falha ao iniciar. Toque para tentar novamente."
+                                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Permissão do microfone necessária."
+                                SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
+                                    "Sem conexão com a internet para reconhecer a voz."
+                                SpeechRecognizer.ERROR_NO_MATCH -> "Não entendi. Tente falar mais perto do microfone."
+                                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "O microfone está ocupado. Tente novamente."
+                                SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Não ouvi nada. Toque e fale logo depois."
+                                else -> "Não consegui ouvir. Toque para tentar novamente."
+                            }
+                        }
+
+                        override fun onResults(results: Bundle?) {
+                            val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            val phrase = matches?.firstOrNull()?.trim().orEmpty()
+                            if (phrase.isBlank()) {
+                                listeningStatus = "Não consegui entender. Tente de novo."
+                                return
+                            }
+                            listeningStatus = "Você disse: $phrase"
+                            handleVoiceCommand(phrase.lowercase(Locale("pt", "BR")))
+                        }
+
+                        override fun onPartialResults(partialResults: Bundle?) {
+                            val partial = partialResults
+                                ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                                ?.firstOrNull()
+                            if (!partial.isNullOrBlank()) listeningStatus = "Ouvindo: $partial"
+                        }
+
+                        override fun onEvent(eventType: Int, params: Bundle?) = Unit
+                    })
                 }
-            })
+            } else {
+                speechRecognizer?.cancel()
+            }
+
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "pt-BR")
+                putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
             }
-            recognizer.startListening(intent)
+
+            listeningStatus = "Conectando ao reconhecimento de voz..."
+            speechRecognizer?.startListening(intent)
+        } catch (exception: Exception) {
+            listeningStatus = "Erro ao abrir o microfone. Tente novamente."
+            speechRecognizer?.cancel()
         }
     }
 
     private fun handleVoiceCommand(command: String) {
         val p = player ?: return
         when {
-            listOf("pausa", "pause", "para", "pare", "silêncio", "desliga a música").any { it in command } -> {
-                p.pause(); say("Música pausada.")
+            listOf("pausa", "pause", "pausar", "para", "pare", "parar", "silêncio", "silencio",
+                "desliga a música", "desligar a música", "chega de música").any { it in command } -> {
+                p.pause()
+                say("Música pausada.")
             }
-            listOf("continua", "continue", "retoma", "volta a tocar", "toque").any { it in command } -> {
-                p.play(); say("Continuando.")
+            listOf("continua", "continue", "continuar", "retoma", "retomar", "volta a tocar",
+                "toca", "toque", "pode tocar", "reproduzir").any { it in command } -> {
+                p.play()
+                say("Continuando.")
             }
-            "o que está tocando" in command || "qual música" in command -> {
+            "o que está tocando" in command || "qual música" in command || "que música" in command -> {
                 say(p.mediaMetadata.title?.toString() ?: "Ainda não tem música selecionada.")
             }
             else -> say("Não entendi esse comando. Você pode pedir para pausar ou continuar.")
         }
     }
 
+    override fun onPause() {
+        speechRecognizer?.cancel()
+        if (listeningStatus.startsWith("Ouvindo") || listeningStatus.startsWith("Estou ouvindo") ||
+            listeningStatus.startsWith("Conectando")) {
+            listeningStatus = "Microfone desligado"
+        }
+        super.onPause()
+    }
+
     override fun onDestroy() {
         speechRecognizer?.destroy()
+        speechRecognizer = null
+        tts?.stop()
         tts?.shutdown()
         player?.release()
         super.onDestroy()
@@ -137,7 +221,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun JarvisScreen(
     player: ExoPlayer,
-    onSpeak: (String) -> Unit,
+    listeningStatus: String,
     onListen: () -> Unit
 ) {
     var songName by remember { mutableStateOf("Nenhuma música selecionada") }
@@ -145,7 +229,9 @@ private fun JarvisScreen(
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
             player.setMediaItem(MediaItem.fromUri(uri))
             player.prepare()
             songName = uri.lastPathSegment?.substringAfterLast('/') ?: "Áudio selecionado"
@@ -195,7 +281,13 @@ private fun JarvisScreen(
                 Icon(Icons.Default.Mic, contentDescription = null)
                 Text("  Falar com JARVIS")
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
+            Text(
+                listeningStatus,
+                color = if (listeningStatus.contains("ouvindo", ignoreCase = true)) Color(0xFF65D9FF) else Color(0xFF9EACC2),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Spacer(Modifier.height(6.dp))
             Text("O microfone só é ativado quando você toca no botão.", color = Color(0xFF8292AA), style = MaterialTheme.typography.bodySmall)
         }
     }
