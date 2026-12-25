@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -33,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -41,6 +44,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
@@ -230,6 +235,8 @@ private fun JarvisScreen(
 ) {
     var songName by remember { mutableStateOf("Nenhuma música selecionada") }
     var isPlaying by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var youtubeQuery by remember { mutableStateOf("") }
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -246,7 +253,7 @@ private fun JarvisScreen(
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF070B14)) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(24.dp),
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -276,6 +283,50 @@ private fun JarvisScreen(
                         }, modifier = Modifier.weight(1f)) {
                             Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = null)
                             Text(if (isPlaying) " Pausar" else " Tocar")
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Button(onClick = { showSettings = !showSettings }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Settings, contentDescription = null)
+                Text(if (showSettings) "  Fechar configurações" else "  Configurações")
+            }
+            if (showSettings) {
+                Spacer(Modifier.height(12.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF111B2B)),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Column(Modifier.padding(18.dp)) {
+                        Text("CONEXÕES", color = Color(0xFF65D9FF), style = MaterialTheme.typography.labelLarge)
+                        Spacer(Modifier.height(8.dp))
+                        Text("YouTube · Busca pública", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                        Text("Sem entrar na conta Google. A busca abre no YouTube ou no navegador.", color = Color(0xFF9EACC2))
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = youtubeQuery,
+                            onValueChange = { youtubeQuery = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Nome da música ou vídeo") },
+                            placeholder = { Text("Ex.: música para estudar") }
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                val query = android.net.Uri.encode(youtubeQuery.trim())
+                                if (query.isNotEmpty()) {
+                                    val url = "https://www.youtube.com/results?search_query=$query"
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                                }
+                            },
+                            enabled = youtubeQuery.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Search, contentDescription = null)
+                            Text("  Pesquisar no YouTube")
                         }
                     }
                 }
