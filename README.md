@@ -11,9 +11,20 @@ Aplicativo Android de música com interface futurista e assistente por voz/texto
 - Comandos de voz em português para pesquisar, tocar, pausar e continuar.
 - Respostas faladas com TextToSpeech.
 - Microfone ativado somente quando a pessoa toca no botão.
+- Tela de conexão do Spotify com login OAuth 2.0 + PKCE em Custom Tab.
+- Lista de playlists privadas/públicas e músicas curtidas dentro do JARVIS (conforme permissões liberadas pela conta).
 
 ## Sobre as prévias
 A busca usa o catálogo público de músicas da Apple/iTunes e reproduz as prévias disponibilizadas por ele. Essas prévias são trechos curtos, não músicas completas. Para tocar faixas completas por streaming, será necessário integrar um serviço que ofereça essa reprodução com autorização/licença adequada.
+
+## Configurar o Spotify
+1. Crie um aplicativo no [Spotify Developer Dashboard](https://developer.spotify.com/dashboard).
+2. Copie o **Client ID** (não use Client Secret no APK).
+3. Nas configurações do aplicativo Spotify, adicione exatamente este Redirect URI: `com.jarvis.music://spotify-callback`.
+4. Abra JARVIS → **Spotify • Minha biblioteca**, cole o Client ID e toque em **Entrar com Spotify**.
+5. Autorize as permissões solicitadas. O login usa OAuth com PKCE e abre uma aba segura do navegador; o JARVIS não recebe sua senha.
+
+A integração usa endpoints oficiais da Spotify Web API. A reprodução completa continua sendo feita pelo Spotify; esta tela importa e exibe os dados da biblioteca.
 
 ## Tecnologias
 - Kotlin
