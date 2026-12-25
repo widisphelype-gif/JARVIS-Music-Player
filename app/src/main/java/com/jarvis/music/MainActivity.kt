@@ -86,11 +86,30 @@ class MainActivity : ComponentActivity() {
         }
 
         youtubeAuthorizationLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-            if (result.resultCode == RESULT_OK && result.data != null) {
-                runCatching { Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(result.data!!) }
-                    .onSuccess { acceptYouTubeToken(it.accessToken) }
-                    .onFailure { youtubeStatus = "Não foi possível concluir o login. Tente novamente." }
-            } else youtubeStatus = "Login cancelado."
+            val resultIntent = result.data
+            if (resultIntent != null) {
+                runCatching {
+                    Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(resultIntent)
+                }.onSuccess { authorization ->
+                    acceptYouTubeToken(authorization.accessToken)
+                }.onFailure { error ->
+                    val statusCode = (error as? com.google.android.gms.common.api.ApiException)?.statusCode
+                    android.util.Log.e("JARVIS_YOUTUBE_AUTH", "Google authorization failed", error)
+                    youtubeStatus = when (statusCode) {
+                        10 -> "OAuth incorreto (erro 10). Confira pacote e SHA-1 no Google Cloud."
+                        12501 -> "O Google informou que o login foi cancelado."
+                        null -> "Falha na autorização Google: ${error.message ?: "erro desconhecido"}"
+                        else -> "Google recusou a autorização (código $statusCode)."
+                    }
+                }
+            } else {
+                android.util.Log.w("JARVIS_YOUTUBE_AUTH", "Authorization returned no data; resultCode=${result.resultCode}")
+                youtubeStatus = if (result.resultCode == RESULT_CANCELED) {
+                    "Google fechou a autorização sem retorno. Confira o OAuth Android (pacote + SHA-1)."
+                } else {
+                    "A autorização terminou sem dados (código ${result.resultCode})."
+                }
+            }
         }
 
         player = ExoPlayer.Builder(this).build()
