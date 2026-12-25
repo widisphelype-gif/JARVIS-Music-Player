@@ -32,7 +32,7 @@ ipcMain.handle("jarvis:ai", async (_event, payload) => {
   } else {
     url = "https://api.openai.com/v1/responses";
     headers.Authorization = `Bearer ${apiKey}`;
-    body = { model: model || "gpt-4.1-mini", instructions: systemPrompt, input: [...history.map(m => ({ role: m.role, content: [{ type: "input_text", text: m.content }] })), { role: "user", content: [{ type: "input_text", text: prompt }] }] };
+    body = { model: model || "gpt-4.1-mini", instructions: systemPrompt, input: [...history.map(m => ({ role: m.role, content: m.content })), { role: "user", content: prompt }] };
   }
   const response = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
   const data = await response.json();
