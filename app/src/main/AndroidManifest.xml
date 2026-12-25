@@ -8,6 +8,9 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity
+            android:name=".AiSettingsActivity"
+            android:exported="false" />
+        <activity
             android:name=".MusicServicesActivity"
             android:exported="false" />
         <activity
