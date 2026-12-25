@@ -117,7 +117,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             JarvisTheme {
-                JarvisScreen(
+                JarvisModernScreen(
                     player = player!!,
                     listeningStatus = listeningStatus,
                     searchStatus = searchStatus,
