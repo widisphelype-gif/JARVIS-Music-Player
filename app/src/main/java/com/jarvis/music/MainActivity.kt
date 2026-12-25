@@ -340,6 +340,27 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun askJarvis(prompt: String) {
+        if (prompt.isBlank()) {
+            say("Pode falar. O que você precisa?")
+            return
+        }
+        listeningStatus = "JARVIS está pensando..."
+        lifecycleScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { AiAssistantApi.ask(this@MainActivity, prompt) }
+            }.onSuccess { answer ->
+                listeningStatus = "JARVIS respondeu."
+                say(answer)
+            }.onFailure { error ->
+                val message = error.message ?: "Não consegui acessar a inteligência artificial."
+                listeningStatus = message
+                say(message)
+                android.util.Log.e("JARVIS_AI", "AI request failed", error)
+            }
+        }
+    }
+
     override fun onPause() {
         wakeWordEnabled = false
         listeningForCommand = false
