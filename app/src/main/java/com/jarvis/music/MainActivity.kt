@@ -18,6 +18,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -488,7 +489,7 @@ private fun JarvisScreen(
                         }
                         Text(searchStatus, color = muted, style = MaterialTheme.typography.bodySmall)
                         musicResults.forEach { track ->
-                            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(18.dp), onClick = { onPlayTrack(track) }) {
+                            Card(onClick = { onPlayTrack(track) }, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(18.dp)) {
                                 Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     AsyncImage(model = track.artworkUrl, contentDescription = "Capa da música", modifier = Modifier.height(58.dp).fillMaxWidth(0.18f))
                                     Column(Modifier.weight(1f)) {
