@@ -8,6 +8,9 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity
+            android:name=".MusicServicesActivity"
+            android:exported="false" />
+        <activity
             android:name=".SpotifyActivity"
             android:exported="false"
             android:launchMode="singleTop" />
