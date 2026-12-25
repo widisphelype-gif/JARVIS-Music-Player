@@ -44,6 +44,7 @@ dependencies {
     implementation("androidx.media3:media3-common:1.5.1")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("net.openid:appauth:0.11.1")
-    implementation("androidx.browser:browser:1.8.0")\n    implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    implementation("androidx.browser:browser:1.8.0")
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
