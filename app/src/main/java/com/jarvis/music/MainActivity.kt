@@ -18,6 +18,17 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -364,137 +375,173 @@ private fun JarvisScreen(
     onTogglePlayback: () -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
+    var selectedTab by remember { mutableStateOf(0) }
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             onPickLocal(uri)
         }
     }
+    val bg = Color(0xFF101114)
+    val surface = Color(0xFF1C1D21)
+    val muted = Color(0xFFB7B8C0)
+    val accent = Color(0xFFB9A2FF)
 
-    Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF070B14)) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(20.dp),
-            verticalArrangement = Arrangement.Top,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text("J.A.R.V.I.S.", color = Color(0xFF65D9FF), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-            Text("AI MUSIC SYSTEM", color = Color(0xFF8A9BB5), style = MaterialTheme.typography.labelMedium)
-            Spacer(Modifier.height(12.dp))
-            Button(
-                onClick = { context.startActivity(Intent(context, MusicServicesActivity::class.java)) },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Configurações • Serviços de música")
-            }
-            Button(
-                onClick = { context.startActivity(Intent(context, SpotifyActivity::class.java)) },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Spotify • Minha biblioteca")
-            }
-            Spacer(Modifier.height(12.dp))
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF111B2B)),
-                shape = RoundedCornerShape(22.dp)
-            ) {
-                Column(Modifier.padding(18.dp)) {
-                    Text("TOCANDO AGORA", color = Color(0xFF65D9FF), style = MaterialTheme.typography.labelMedium)
-                    Spacer(Modifier.height(8.dp))
-                    Text(currentTrackName, color = Color.White, style = MaterialTheme.typography.titleLarge)
-                    Text(if (isPlaying) "Reprodução ativa" else "Aguardando reprodução", color = Color(0xFF9EACC2))
-                    Spacer(Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        Button(onClick = { picker.launch(arrayOf("audio/*")) }, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Default.FolderOpen, contentDescription = null)
-                            Text("  Arquivos")
+    MaterialTheme(colorScheme = darkColorScheme(primary = accent, secondary = Color(0xFF9ED9D2), background = bg, surface = surface)) {
+        Scaffold(
+            containerColor = bg,
+            floatingActionButton = {
+                FloatingActionButton(
+                    onClick = onListen,
+                    containerColor = if (wakeWordEnabled) accent else Color(0xFF34323D),
+                    contentColor = Color.White
+                ) { Icon(Icons.Default.Mic, contentDescription = "Ativar voz do JARVIS") }
+            },
+            bottomBar = {
+                Column {
+                    if (currentTrackName != "Nenhuma música selecionada") {
+                        Row(
+                            Modifier.fillMaxWidth().background(Color(0xFF292A30)).clickable { onTogglePlayback() }.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(currentTrackName, color = Color.White, maxLines = 1, fontWeight = FontWeight.SemiBold)
+                                Text(if (isPlaying) "Tocando agora" else "Pausado", color = muted, style = MaterialTheme.typography.labelSmall)
+                            }
+                            Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = "Reproduzir ou pausar", tint = accent)
                         }
-                        Button(onClick = onTogglePlayback, modifier = Modifier.weight(1f)) {
-                            Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = null)
-                            Text(if (isPlaying) " Pausar" else " Tocar")
-                        }
+                    }
+                    NavigationBar(containerColor = Color(0xFF191A1E)) {
+                        NavigationBarItem(selected = selectedTab == 0, onClick = { selectedTab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Início") })
+                        NavigationBarItem(selected = selectedTab == 1, onClick = { selectedTab = 1 }, icon = { Icon(Icons.Default.Search, null) }, label = { Text("Buscar") })
+                        NavigationBarItem(selected = selectedTab == 2, onClick = { selectedTab = 2 }, icon = { Icon(Icons.Default.LibraryMusic, null) }, label = { Text("Biblioteca") })
+                        NavigationBarItem(selected = selectedTab == 3, onClick = { selectedTab = 3 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Ajustes") })
                     }
                 }
             }
-
-            Spacer(Modifier.height(16.dp))
-            Card(
-                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF111B2B)),
-                shape = RoundedCornerShape(20.dp)
+        ) { padding ->
+            Column(
+                Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                Column(Modifier.padding(16.dp)) {
-                    Text("PESQUISAR MÚSICAS", color = Color(0xFF65D9FF), fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text("Nome da música ou artista") },
-                        placeholder = { Text("Ex.: The Weeknd") }
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Button(
-                        onClick = { onSearch(searchQuery) },
-                        enabled = searchQuery.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.Search, contentDescription = null)
-                        Text("  Pesquisar dentro do JARVIS")
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("JARVIS", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                        Text(listOf("Sua música, do seu jeito", "Encontre o que quer ouvir", "Sua coleção musical", "Personalize sua experiência")[selectedTab], color = muted)
                     }
-                    Text(searchStatus, color = Color(0xFF9EACC2), style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.height(8.dp))
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth().height(260.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(musicResults) { track ->
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFF1A293D)),
-                                shape = RoundedCornerShape(14.dp),
-                                onClick = { onPlayTrack(track) }
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    AsyncImage(
-                                        model = track.artworkUrl,
-                                        contentDescription = "Capa de ${track.title}",
-                                        modifier = Modifier.height(58.dp).fillMaxWidth(0.18f)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2)
-                                        Text(track.artist, color = Color(0xFF9EACC2), style = MaterialTheme.typography.bodySmall)
-                                        Text("Ouvir prévia", color = Color(0xFF65D9FF), style = MaterialTheme.typography.labelSmall)
+                    Surface(shape = RoundedCornerShape(50), color = Color(0xFF292A30)) {
+                        Icon(Icons.Default.Mic, contentDescription = "Voz", tint = accent, modifier = Modifier.padding(12.dp))
+                    }
+                }
+
+                when (selectedTab) {
+                    0 -> {
+                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF292633))) {
+                            Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("ASSISTENTE JARVIS", color = accent, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                Text("O que vamos ouvir hoje?", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                Text(if (wakeWordEnabled) "Palavra-chave ativa. Diga “Jarvis” para chamar o assistente." else "Toque no microfone para ativar a voz.", color = Color(0xFFD0CBDC))
+                                Text(listeningStatus, color = accent, style = MaterialTheme.typography.bodySmall)
+                                OutlinedButton(onClick = onListen, modifier = Modifier.fillMaxWidth()) {
+                                    Icon(Icons.Default.Mic, null)
+                                    Text(if (wakeWordEnabled) "  Desativar voz" else "  Ativar “Jarvis”")
+                                }
+                            }
+                        }
+                        Text("ACESSO RÁPIDO", color = muted, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            Card(Modifier.weight(1f).clickable { selectedTab = 1 }, colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(22.dp)) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(Icons.Default.Search, null, tint = accent)
+                                    Text("Buscar músicas", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text("Encontre uma faixa", color = muted, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            Card(Modifier.weight(1f).clickable { selectedTab = 2 }, colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(22.dp)) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(Icons.Default.LibraryMusic, null, tint = accent)
+                                    Text("Biblioteca", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text("Arquivos e contas", color = muted, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                        if (currentTrackName != "Nenhuma música selecionada") {
+                            Text("CONTINUAR OUVINDO", color = muted, fontWeight = FontWeight.Bold)
+                            Card(Modifier.fillMaxWidth().clickable { onTogglePlayback() }, colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(20.dp)) {
+                                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(currentTrackName, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                        Text(if (isPlaying) "Em reprodução" else "Pausado", color = muted)
                                     }
-                                    Icon(Icons.Default.PlayArrow, contentDescription = "Tocar prévia", tint = Color(0xFF65D9FF))
+                                    Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = accent)
                                 }
                             }
                         }
                     }
+                    1 -> {
+                        Text("PESQUISAR", color = muted, fontWeight = FontWeight.Bold)
+                        OutlinedTextField(value = searchQuery, onValueChange = { searchQuery = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(24.dp), label = { Text("Música, artista ou álbum") })
+                        Button(onClick = { onSearch(searchQuery) }, enabled = searchQuery.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.Search, null)
+                            Text("  Buscar")
+                        }
+                        Text(searchStatus, color = muted, style = MaterialTheme.typography.bodySmall)
+                        musicResults.forEach { track ->
+                            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(18.dp), onClick = { onPlayTrack(track) }) {
+                                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    AsyncImage(model = track.artworkUrl, contentDescription = "Capa da música", modifier = Modifier.height(58.dp).fillMaxWidth(0.18f))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                                        Text(track.artist, color = muted, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Icon(Icons.Default.PlayArrow, null, tint = accent)
+                                }
+                            }
+                        }
+                    }
+                    2 -> {
+                        Text("SUA BIBLIOTECA", color = muted, fontWeight = FontWeight.Bold)
+                        Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(22.dp)) {
+                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Icon(Icons.Default.FolderOpen, null, tint = accent)
+                                Text("Músicas do celular", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                                Text("Escolha arquivos de áudio armazenados no aparelho.", color = muted)
+                                Button(onClick = { picker.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Abrir arquivos") }
+                            }
+                        }
+                        Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(22.dp)) {
+                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("CONTAS CONECTADAS", color = accent, fontWeight = FontWeight.Bold)
+                                Text("Spotify", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                                Text("Conecte sua conta e veja os recursos liberados pela API.", color = muted)
+                                Button(onClick = { context.startActivity(Intent(context, SpotifyActivity::class.java)) }, modifier = Modifier.fillMaxWidth()) { Text("Conectar Spotify") }
+                                Button(onClick = { context.startActivity(Intent(context, MusicServicesActivity::class.java)) }, modifier = Modifier.fillMaxWidth()) { Text("Ver todos os serviços") }
+                            }
+                        }
+                    }
+                    else -> {
+                        Text("PREFERÊNCIAS", color = muted, fontWeight = FontWeight.Bold)
+                        Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(22.dp)) {
+                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("Serviços de música", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                                Text("Escolha e configure os serviços que deseja usar no JARVIS.", color = muted)
+                                Button(onClick = { context.startActivity(Intent(context, MusicServicesActivity::class.java)) }, modifier = Modifier.fillMaxWidth()) { Text("Gerenciar serviços") }
+                                Button(onClick = { context.startActivity(Intent(context, SpotifyActivity::class.java)) }, modifier = Modifier.fillMaxWidth()) { Text("Conta Spotify") }
+                            }
+                        }
+                        Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(22.dp)) {
+                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("CONTROLE POR VOZ", color = accent, fontWeight = FontWeight.Bold)
+                                Text("Diga “Jarvis” para chamar o assistente e depois fale seu comando.", color = muted)
+                                Text(listeningStatus, color = Color.White, style = MaterialTheme.typography.bodySmall)
+                                Button(onClick = onListen, modifier = Modifier.fillMaxWidth()) { Text(if (wakeWordEnabled) "Desativar microfone" else "Ativar palavra-chave") }
+                            }
+                        }
+                    }
                 }
+                Spacer(Modifier.height(72.dp))
             }
-
-            Spacer(Modifier.height(14.dp))
-            Button(onClick = onListen, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.Mic, contentDescription = null)
-                Text(if (wakeWordEnabled) "  Desativar palavra-chave" else "  Ativar: diga Jarvis")
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                listeningStatus,
-                color = if (listeningStatus.contains("ouvindo", ignoreCase = true)) Color(0xFF65D9FF) else Color(0xFF9EACC2),
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Text("Exemplo: diga 'pesquisa músicas do The Weeknd'.", color = Color(0xFF8292AA), style = MaterialTheme.typography.bodySmall)
         }
     }
 }
