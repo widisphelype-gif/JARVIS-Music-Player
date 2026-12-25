@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -66,12 +68,17 @@ class MainActivity : ComponentActivity() {
     private var searchStatus by mutableStateOf("Pesquise uma música ou peça ao JARVIS por voz.")
     private var currentTrackName by mutableStateOf("Nenhuma música selecionada")
     private var isPlaying by mutableStateOf(false)
+    private var wakeWordEnabled by mutableStateOf(false)
+    private var listeningForCommand = false
+    private val voiceHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         micPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) startListening()
+            if (granted) {
+                if (wakeWordEnabled) startListening(true) else startListening()
+            }
             else {
                 listeningStatus = "Permissão do microfone negada"
                 say("Preciso da permissão do microfone para ouvir você.")
@@ -97,7 +104,8 @@ class MainActivity : ComponentActivity() {
                     musicResults = musicResults,
                     currentTrackName = currentTrackName,
                     isPlaying = isPlaying,
-                    onListen = { startListening() },
+                    wakeWordEnabled = wakeWordEnabled,
+                    onListen = { toggleWakeWordMode() },
                     onSearch = { searchMusic(it) },
                     onPlayTrack = { playTrack(it) },
                     onPickLocal = { uri ->
@@ -172,7 +180,19 @@ class MainActivity : ComponentActivity() {
         tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
     }
 
-    private fun startListening() {
+    private fun toggleWakeWordMode() {
+        wakeWordEnabled = !wakeWordEnabled
+        listeningForCommand = false
+        if (wakeWordEnabled) {
+            listeningStatus = "Modo palavra-chave ativo. Diga: Jarvis."
+            startListening(true)
+        } else {
+            speechRecognizer?.cancel()
+            listeningStatus = "Palavra-chave desativada"
+        }
+    }
+
+    private fun startListening(forWakeWord: Boolean = false) {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             listeningStatus = "Reconhecimento de voz indisponível"
             say("O reconhecimento de voz não está disponível neste aparelho.")
@@ -206,6 +226,11 @@ class MainActivity : ComponentActivity() {
                                 SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Não ouvi nada. Toque e fale logo depois."
                                 else -> "Não consegui ouvir. Toque para tentar novamente."
                             }
+                            if (wakeWordEnabled) {
+                                voiceHandler.postDelayed({
+                                    if (wakeWordEnabled) startListening(!listeningForCommand)
+                                }, 900)
+                            }
                         }
                         override fun onResults(results: Bundle?) {
                             val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
@@ -214,8 +239,32 @@ class MainActivity : ComponentActivity() {
                                 listeningStatus = "Não consegui entender. Tente de novo."
                                 return
                             }
+                            val normalized = phrase.lowercase(Locale("pt", "BR"))
+                            if (wakeWordEnabled && !listeningForCommand) {
+                                val wakeDetected = listOf("jarvis", "já vis", "javis", "jarves").any { it in normalized }
+                                if (wakeDetected) {
+                                    listeningForCommand = true
+                                    listeningStatus = "JARVIS ativado. Pode falar."
+                                    say("Sim, senhor?")
+                                    voiceHandler.postDelayed({
+                                        if (wakeWordEnabled && listeningForCommand) startListening(false)
+                                    }, 1_100)
+                                } else {
+                                    listeningStatus = "Diga: Jarvis."
+                                    voiceHandler.postDelayed({
+                                        if (wakeWordEnabled && !listeningForCommand) startListening(true)
+                                    }, 500)
+                                }
+                                return
+                            }
                             listeningStatus = "Você disse: $phrase"
-                            handleVoiceCommand(phrase.lowercase(Locale("pt", "BR")))
+                            handleVoiceCommand(normalized)
+                            if (wakeWordEnabled) {
+                                listeningForCommand = false
+                                voiceHandler.postDelayed({
+                                    if (wakeWordEnabled) startListening(true)
+                                }, 1_200)
+                            }
                         }
                         override fun onPartialResults(partialResults: Bundle?) {
                             val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
@@ -280,6 +329,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        wakeWordEnabled = false
+        listeningForCommand = false
+        voiceHandler.removeCallbacksAndMessages(null)
         speechRecognizer?.cancel()
         if (listeningStatus.startsWith("Ouvindo") || listeningStatus.startsWith("Estou ouvindo") ||
             listeningStatus.startsWith("Conectando")) listeningStatus = "Microfone desligado"
@@ -304,6 +356,7 @@ private fun JarvisScreen(
     musicResults: List<MusicTrack>,
     currentTrackName: String,
     isPlaying: Boolean,
+    wakeWordEnabled: Boolean,
     onListen: () -> Unit,
     onSearch: (String) -> Unit,
     onPlayTrack: (MusicTrack) -> Unit,
@@ -427,7 +480,7 @@ private fun JarvisScreen(
             Spacer(Modifier.height(14.dp))
             Button(onClick = onListen, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Mic, contentDescription = null)
-                Text("  Falar com JARVIS")
+                Text(if (wakeWordEnabled) "  Desativar palavra-chave" else "  Ativar: diga Jarvis")
             }
             Spacer(Modifier.height(8.dp))
             Text(
