@@ -44,3 +44,22 @@ O APK fica em `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Privacidade
 O reconhecimento de voz só começa quando a pessoa toca no botão do microfone. A busca de músicas envia o termo pesquisado ao catálogo público para encontrar resultados.
+
+
+## Inteligência artificial do JARVIS
+
+O assistente por voz pode conversar usando um provedor de IA selecionado nas configurações:
+- OpenAI (Responses API)
+- Google Gemini (generateContent)
+- Anthropic Claude (Messages API)
+
+Abra **Ajustes → Configurar inteligência artificial**, escolha o provedor, informe a chave da API correspondente e salve. Os campos de modelo podem ser alterados para acompanhar os modelos liberados na conta de cada provedor.
+
+As chaves são armazenadas localmente com Android EncryptedSharedPreferences. Isso protege os dados armazenados no aparelho, mas chamadas diretas do app não oferecem a mesma proteção de um servidor privado. Para uma publicação ampla, o recomendado é migrar as chamadas para um backend próprio, com autenticação, limites por usuário e chaves guardadas como segredos no servidor. Nunca coloque chaves no código-fonte ou no GitHub.
+
+O uso das APIs pode gerar custos conforme a conta e o consumo. Verifique preços e limites com um responsável antes de ativar qualquer cobrança.
+
+Documentação oficial:
+- OpenAI: https://developers.openai.com/api/reference/overview
+- Gemini: https://ai.google.dev/gemini-api/docs
+- Claude: https://platform.claude.com/docs/en/api/overview
