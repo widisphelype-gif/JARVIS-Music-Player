@@ -69,6 +69,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.exoplayer.ExoPlayer
 import coil.compose.AsyncImage
 import java.util.Locale
+import java.text.Normalizer
 
 class MainActivity : ComponentActivity() {
     private var player: ExoPlayer? = null
@@ -134,7 +135,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun searchMusic(query: String) {
+    private fun searchMusic(query: String, autoPlayFirst: Boolean = false) {
         val cleanQuery = query.trim()
         if (cleanQuery.isBlank()) return
         searchStatus = "Pesquisando músicas..."
@@ -145,6 +146,9 @@ class MainActivity : ComponentActivity() {
                 musicResults = tracks
                 searchStatus = if (tracks.isEmpty()) {
                     "Não encontrei resultados com prévia disponível. Tente outro nome."
+                } else if (autoPlayFirst) {
+                    playTrack(tracks.first())
+                    "Encontrei ${tracks.size} resultados. Tocando a primeira opção."
                 } else {
                     "${tracks.size} resultados. Toque em uma música para ouvir a prévia."
                 }
@@ -245,27 +249,45 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         override fun onResults(results: Bundle?) {
-                            val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                                ?.firstOrNull()?.trim().orEmpty()
+                            val candidates = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                                ?.map { it.trim() }.orEmpty()
+                            val phrase = candidates.firstOrNull { it.isNotBlank() }.orEmpty()
                             if (phrase.isBlank()) {
-                                listeningStatus = "Não consegui entender. Tente de novo."
+                                listeningStatus = "Não consegui entender. Tente novamente."
+                                if (wakeWordEnabled) voiceHandler.postDelayed({
+                                    if (wakeWordEnabled) startListening(!listeningForCommand)
+                                }, 700)
                                 return
                             }
-                            val normalized = phrase.lowercase(Locale("pt", "BR"))
+                            val normalized = normalizeVoiceText(phrase)
                             if (wakeWordEnabled && !listeningForCommand) {
-                                val wakeDetected = listOf("jarvis", "já vis", "javis", "jarves").any { it in normalized }
-                                if (wakeDetected) {
-                                    listeningForCommand = true
-                                    listeningStatus = "JARVIS ativado. Pode falar."
-                                    say("Sim, senhor?")
-                                    voiceHandler.postDelayed({
-                                        if (wakeWordEnabled && listeningForCommand) startListening(false)
-                                    }, 1_100)
+                                val wakeWords = listOf("jarvis", "javis", "jarves", "ja vis")
+                                val found = wakeWords.mapNotNull { word ->
+                                    normalized.indexOf(word).takeIf { it >= 0 }?.let { it to word.length }
+                                }.minByOrNull { it.first }
+                                if (found != null) {
+                                    val commandAfterWake = normalized.substring(found.first + found.second).trim()
+                                    if (commandAfterWake.isNotBlank()) {
+                                        listeningForCommand = true
+                                        listeningStatus = "Comando reconhecido: $commandAfterWake"
+                                        handleVoiceCommand(commandAfterWake)
+                                        listeningForCommand = false
+                                        voiceHandler.postDelayed({
+                                            if (wakeWordEnabled) startListening(true)
+                                        }, 1_500)
+                                    } else {
+                                        listeningForCommand = true
+                                        listeningStatus = "JARVIS ativado. Pode falar."
+                                        say("Sim, senhor?")
+                                        voiceHandler.postDelayed({
+                                            if (wakeWordEnabled && listeningForCommand) startListening(false)
+                                        }, 1_800)
+                                    }
                                 } else {
                                     listeningStatus = "Diga: Jarvis."
                                     voiceHandler.postDelayed({
                                         if (wakeWordEnabled && !listeningForCommand) startListening(true)
-                                    }, 500)
+                                    }, 600)
                                 }
                                 return
                             }
@@ -275,7 +297,7 @@ class MainActivity : ComponentActivity() {
                                 listeningForCommand = false
                                 voiceHandler.postDelayed({
                                     if (wakeWordEnabled) startListening(true)
-                                }, 1_200)
+                                }, 1_500)
                             }
                         }
                         override fun onPartialResults(partialResults: Bundle?) {
@@ -307,35 +329,61 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun normalizeVoiceText(value: String): String {
+        return Normalizer.normalize(value.lowercase(Locale("pt", "BR")), Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .replace(Regex("[^a-z0-9 ]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
     private fun handleVoiceCommand(command: String) {
+        val clean = command.trim()
+        val playPrefixes = listOf(
+            "toca musica ", "toque musica ", "tocar musica ", "toca ", "toque ", "tocar ",
+            "coloca ", "coloque ", "reproduz ", "reproduzir ", "quero ouvir ", "bota "
+        )
+        val playPrefix = playPrefixes.firstOrNull { clean.startsWith(it) }
+        val requestedTrack = playPrefix?.let { clean.removePrefix(it).trim() }
+            ?.removePrefix("musica ")?.removePrefix("a musica ")?.trim().orEmpty()
+
         when {
-            listOf("pausa", "pause", "pausar", "para", "pare", "parar", "silêncio", "silencio",
-                "desliga a música", "desligar a música", "chega de música").any { it in command } -> {
+            listOf("pausa", "pause", "pausar", "para", "pare", "parar", "silencio",
+                "desliga a musica", "desligar a musica", "chega de musica")
+                .any { clean == it || clean.startsWith("$it ") } -> {
                 player?.pause()
                 isPlaying = false
                 say("Música pausada.")
             }
-            listOf("continua", "continue", "continuar", "retoma", "retomar", "volta a tocar",
-                "toca", "toque", "pode tocar", "reproduzir").any { it in command } -> {
-                player?.play()
-                isPlaying = true
-                say("Continuando.")
+            requestedTrack.isNotBlank() -> {
+                searchMusic(requestedTrack, autoPlayFirst = true)
+                say("Procurando $requestedTrack.")
             }
-            "o que está tocando" in command || "qual música" in command || "que música" in command -> {
+            listOf("continua", "continue", "continuar", "retoma", "retomar",
+                "volta a tocar", "pode tocar", "play").any { clean == it } -> {
+                val p = player
+                if (p != null && p.mediaItemCount > 0) {
+                    p.play()
+                    isPlaying = true
+                    say("Continuando a reprodução.")
+                } else {
+                    say("Ainda não escolhemos uma música. Diga: toca, seguido do nome da música.")
+                }
+            }
+            clean == "o que esta tocando" || clean == "qual musica" || clean == "que musica" -> {
                 say(currentTrackName)
             }
-            command.startsWith("pesquisa ") || command.startsWith("pesquisar ") ||
-                command.startsWith("procura ") || command.startsWith("procurar ") ||
-                command.startsWith("buscar ") || command.startsWith("busca ") -> {
-                val query = command.substringAfter(' ').trim()
+            listOf("pesquisa ", "pesquisar ", "procura ", "procurar ", "buscar ", "busca ")
+                .any { clean.startsWith(it) } -> {
+                val prefix = listOf("pesquisa ", "pesquisar ", "procura ", "procurar ", "buscar ", "busca ")
+                    .first { clean.startsWith(it) }
+                val query = clean.removePrefix(prefix).trim()
                 if (query.isNotBlank()) {
                     searchMusic(query)
                     say("Pesquisando $query.")
                 } else say("Qual música você quer pesquisar?")
             }
-            else -> {
-                askJarvis(command.removePrefix("jarvis").trim())
-            }
+            else -> askJarvis(clean.removePrefix("jarvis ").trim())
         }
     }
 
