@@ -329,7 +329,14 @@ private fun JarvisScreen(
         ) {
             Text("J.A.R.V.I.S.", color = Color(0xFF65D9FF), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
             Text("AI MUSIC SYSTEM", color = Color(0xFF8A9BB5), style = MaterialTheme.typography.labelMedium)
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = { context.startActivity(Intent(context, SpotifyActivity::class.java)) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Spotify • Minha biblioteca")
+            }
+            Spacer(Modifier.height(12.dp))
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
