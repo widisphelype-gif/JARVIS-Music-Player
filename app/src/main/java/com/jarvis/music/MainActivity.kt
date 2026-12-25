@@ -550,6 +550,7 @@ private fun JarvisScreen(
                                 Text("Escolha e configure os serviços que deseja usar no JARVIS.", color = muted)
                                 Button(onClick = { context.startActivity(Intent(context, MusicServicesActivity::class.java)) }, modifier = Modifier.fillMaxWidth()) { Text("Gerenciar serviços") }
                                 Button(onClick = { context.startActivity(Intent(context, SpotifyActivity::class.java)) }, modifier = Modifier.fillMaxWidth()) { Text("Conta Spotify") }
+                                Button(onClick = { context.startActivity(Intent(context, AiSettingsActivity::class.java)) }, modifier = Modifier.fillMaxWidth()) { Text("Configurar inteligência artificial") }
                             }
                         }
                         Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(22.dp)) {
