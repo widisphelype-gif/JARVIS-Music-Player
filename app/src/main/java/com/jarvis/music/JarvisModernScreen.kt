@@ -130,7 +130,7 @@ internal fun JarvisModernScreen(
                             Text(currentTrackName, color = Color.White)
                             Text("A fila completa será exibida quando houver uma lista de reprodução carregada.", color = muted)
                         }
-                        tab == 0 -> {
+                        detail.isBlank() && tab == 0 -> {
                             Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF292438)), modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Text("ASSISTENTE PESSOAL", color = accent, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
@@ -157,7 +157,7 @@ internal fun JarvisModernScreen(
                             ActionCard("Álbuns", "Veja álbuns e lançamentos", Icons.Default.Album, panel) { detail = "albums" }
                             ActionCard("Retrospectiva", "Seu ano em músicas", Icons.Default.AutoAwesome, panel) { detail = "recap" }
                         }
-                        tab == 1 -> {
+                        detail.isBlank() && tab == 1 -> {
                             OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), singleLine = true, label = { Text("Música, artista ou álbum") }, leadingIcon = { Icon(Icons.Default.Search, null) })
                             Button(onClick = { onSearch(query) }, enabled = query.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Search, null); Text("  Pesquisar") }
                             Text(searchStatus, color = muted, style = MaterialTheme.typography.bodySmall)
@@ -177,7 +177,7 @@ internal fun JarvisModernScreen(
                                 ActionCard(s, "Abrir $s", listOf(Icons.Default.Person, Icons.Default.Album, Icons.Default.Lyrics, Icons.Default.BarChart)[i], panel) { detail = listOf("artists", "albums", "lyrics", "stats")[i] }
                             }
                         }
-                        tab == 2 -> {
+                        detail.isBlank() && tab == 2 -> {
                             SectionTitle("Sua coleção", muted)
                             ActionCard("Músicas curtidas", "Faixas que você marcou como favoritas", Icons.Default.Favorite, panel) { detail = "liked" }
                             ActionCard("Playlists", "Suas listas e coleções", Icons.Default.QueueMusic, panel) { detail = "playlists" }
@@ -185,7 +185,7 @@ internal fun JarvisModernScreen(
                             ActionCard("Spotify", "Conectar e consultar sua biblioteca", Icons.Default.MusicNote, panel) { context.startActivity(Intent(context, SpotifyActivity::class.java)) }
                             ActionCard("Serviços de música", "Gerenciar fontes disponíveis", Icons.Default.LibraryMusic, panel) { context.startActivity(Intent(context, MusicServicesActivity::class.java)) }
                         }
-                        tab == 3 || detail == "stats" -> {
+                        (detail.isBlank() && tab == 3) || detail == "stats" -> {
                             SectionTitle("Seu resumo", muted)
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 StatCard("Faixa atual", if (currentTrackName == "Nenhuma música selecionada") "—" else "1", panel, Modifier.weight(1f))
