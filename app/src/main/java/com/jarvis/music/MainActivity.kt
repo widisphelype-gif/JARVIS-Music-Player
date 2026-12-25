@@ -4,6 +4,9 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.media.AudioFormat
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognitionListener
@@ -74,6 +77,10 @@ import java.text.Normalizer
 class MainActivity : ComponentActivity() {
     private var player: ExoPlayer? = null
     private var speechRecognizer: SpeechRecognizer? = null
+    private var noiseAudioSource: NoiseReducedAudioSource? = null
+    private var noiseAudioReadEnd: ParcelFileDescriptor? = null
+    private var noiseCancellationEnabled by mutableStateOf(true)
+    private var noiseCancellationStatus by mutableStateOf("Cancelamento de ruído preparado")
     private var tts: TextToSpeech? = null
     private var listeningStatus by mutableStateOf("Microfone desligado")
     private var micPermissionLauncher: androidx.activity.result.ActivityResultLauncher<String>? = null
@@ -118,6 +125,9 @@ class MainActivity : ComponentActivity() {
                     currentTrackName = currentTrackName,
                     isPlaying = isPlaying,
                     wakeWordEnabled = wakeWordEnabled,
+                    noiseCancellationEnabled = noiseCancellationEnabled,
+                    noiseCancellationStatus = noiseCancellationStatus,
+                    onNoiseCancellationChanged = { enabled -> noiseCancellationEnabled = enabled; noiseCancellationStatus = if (enabled) "Redução de ruído ativada quando suportada" else "Redução de ruído desativada" },
                     onListen = { toggleWakeWordMode() },
                     onSearch = { searchMusic(it) },
                     onPlayTrack = { playTrack(it) },
@@ -230,8 +240,9 @@ class MainActivity : ComponentActivity() {
                         override fun onBeginningOfSpeech() { listeningStatus = "Ouvindo sua voz..." }
                         override fun onRmsChanged(rmsdB: Float) = Unit
                         override fun onBufferReceived(buffer: ByteArray?) = Unit
-                        override fun onEndOfSpeech() { listeningStatus = "Entendi sua fala, pesquisando..." }
+                        override fun onEndOfSpeech() { listeningStatus = "Entendi sua fala, pesquisando..."; noiseAudioSource?.stopCapture() }
                         override fun onError(error: Int) {
+                            stopNoiseAudioSource()
                             listeningStatus = when (error) {
                                 SpeechRecognizer.ERROR_AUDIO -> "Erro no áudio. Verifique o microfone."
                                 SpeechRecognizer.ERROR_CLIENT -> "Falha ao iniciar. Toque para tentar novamente."
@@ -249,6 +260,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         override fun onResults(results: Bundle?) {
+                            stopNoiseAudioSource()
                             val candidates = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                                 ?.map { it.trim() }.orEmpty()
                             val phrase = candidates.firstOrNull { it.isNotBlank() }.orEmpty()
@@ -321,12 +333,37 @@ class MainActivity : ComponentActivity() {
                 putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
             }
+            if (noiseCancellationEnabled && Build.VERSION.SDK_INT >= 33) {
+                runCatching {
+                    val source = NoiseReducedAudioSource()
+                    val readEnd = source.start()
+                    noiseAudioSource = source
+                    noiseAudioReadEnd = readEnd
+                    intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, readEnd)
+                    intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+                    intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+                    intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, 16_000)
+                    noiseCancellationStatus = if (source.noiseSuppressorEnabled) "Cancelamento de ruído ativo" else "Microfone ativo; filtro do aparelho indisponível"
+                }.onFailure {
+                    stopNoiseAudioSource()
+                    noiseCancellationStatus = "Usando redução de ruído padrão do Android"
+                }
+            } else if (noiseCancellationEnabled) {
+                noiseCancellationStatus = "Usando processamento padrão do Android"
+            }
             listeningStatus = "Conectando ao reconhecimento de voz..."
             speechRecognizer?.startListening(intent)
         } catch (exception: Exception) {
             listeningStatus = "Erro ao abrir o microfone. Tente novamente."
             speechRecognizer?.cancel()
         }
+    }
+
+    private fun stopNoiseAudioSource() {
+        runCatching { noiseAudioSource?.stop() }
+        noiseAudioSource = null
+        runCatching { noiseAudioReadEnd?.close() }
+        noiseAudioReadEnd = null
     }
 
     private fun normalizeVoiceText(value: String): String {
@@ -413,6 +450,7 @@ class MainActivity : ComponentActivity() {
         listeningForCommand = false
         voiceHandler.removeCallbacksAndMessages(null)
         speechRecognizer?.cancel()
+        stopNoiseAudioSource()
         if (listeningStatus.startsWith("Ouvindo") || listeningStatus.startsWith("Estou ouvindo") ||
             listeningStatus.startsWith("Conectando")) listeningStatus = "Microfone desligado"
         super.onPause()
@@ -421,6 +459,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         speechRecognizer?.destroy()
         speechRecognizer = null
+        stopNoiseAudioSource()
         tts?.stop()
         tts?.shutdown()
         player?.release()
@@ -429,7 +468,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun JarvisScreen(
+private fun JarvisModernScreen(
     player: ExoPlayer,
     listeningStatus: String,
     searchStatus: String,
@@ -437,6 +476,9 @@ private fun JarvisScreen(
     currentTrackName: String,
     isPlaying: Boolean,
     wakeWordEnabled: Boolean,
+    noiseCancellationEnabled: Boolean,
+    noiseCancellationStatus: String,
+    onNoiseCancellationChanged: (Boolean) -> Unit,
     onListen: () -> Unit,
     onSearch: (String) -> Unit,
     onPlayTrack: (MusicTrack) -> Unit,
