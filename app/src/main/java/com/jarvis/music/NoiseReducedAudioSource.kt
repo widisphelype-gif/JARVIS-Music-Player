@@ -48,7 +48,7 @@ class NoiseReducedAudioSource {
         if (NoiseSuppressor.isAvailable()) {
             suppressor = runCatching { NoiseSuppressor.create(audioRecord.audioSessionId) }.getOrNull()
             noiseSuppressorEnabled = runCatching {
-                suppressor?.setEnabled(true) == AudioRecord.SUCCESS
+                suppressor?.setEnabled(true) == android.media.audiofx.AudioEffect.SUCCESS
             }.getOrDefault(false)
         }
 
