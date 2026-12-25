@@ -334,8 +334,7 @@ class MainActivity : ComponentActivity() {
                 } else say("Qual música você quer pesquisar?")
             }
             else -> {
-                searchMusic(command.removePrefix("jarvis").trim())
-                say("Vou pesquisar isso para você.")
+                askJarvis(command.removePrefix("jarvis").trim())
             }
         }
     }
