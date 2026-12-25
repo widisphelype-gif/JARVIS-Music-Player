@@ -90,3 +90,16 @@ npm run dist
 ```
 
 O GitHub Actions também gera artefatos para Windows e Linux quando houver alterações em `desktop/`. A integração de Spotify, YouTube Music e TIDAL ainda não está habilitada na versão desktop. A busca pública reproduz apenas prévias disponibilizadas pelo catálogo. A chave da IA é guardada no armazenamento local do perfil do aplicativo; não use um computador compartilhado para salvar uma chave pessoal.
+
+
+## Recursos avançados da versão desktop
+
+- **Assistente IA avançado:** OpenAI, Gemini e Claude, personalidade selecionável e histórico local das últimas conversas.
+- **Monitor do PC:** uso de CPU e RAM, memória usada, sistema operacional e dados de GPU/temperatura quando o hardware disponibilizar.
+- **Modo JARVIS por voz:** reconhecimento sob demanda e tentativa de escuta contínua da palavra "Jarvis". O suporte depende do mecanismo de voz disponível no sistema e pode exigir internet/permissão do microfone.
+- **Central de música:** arquivos locais, busca de prévias, playlists locais e equalizador.
+- **Automações:** lembretes e rotinas rápidas enquanto o aplicativo estiver aberto.
+- **Ferramentas pessoais:** notas e calendário local.
+- **Controle do computador:** atalhos para abrir aplicativos permitidos e sites HTTP/HTTPS. O app não executa comandos arbitrários do terminal.
+
+Notas, eventos, playlists e histórico ficam no perfil local do aplicativo. A chave de API também é armazenada localmente nesta versão; ela não é protegida por um cofre criptográfico do sistema. Use apenas em uma conta de computador confiável e não compartilhe o perfil com outras pessoas. Chamadas de IA podem gerar custos do provedor.
