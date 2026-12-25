@@ -1,7 +1,7 @@
 {
   "name": "jarvis-music-player-desktop",
-  "version": "1.0.0",
-  "description": "JARVIS Music Player for desktop",
+  "version": "1.1.0",
+  "description": "JARVIS Music Player and Desktop Assistant",
   "main": "main.js",
   "author": "JARVIS",
   "scripts": {
@@ -12,6 +12,9 @@
     "electron": "^34.0.0",
     "electron-builder": "^25.1.8"
   },
+  "dependencies": {
+    "systeminformation": "^5.27.7"
+  },
   "build": {
     "appId": "com.jarvis.music.desktop",
     "productName": "JARVIS Music Player",
@@ -21,7 +24,8 @@
     "files": [
       "main.js",
       "preload.js",
-      "index.html"
+      "index.html",
+      "node_modules/systeminformation/**/*"
     ],
     "win": {
       "target": [
