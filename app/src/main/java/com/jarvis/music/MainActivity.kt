@@ -12,6 +12,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.IntentSenderRequest
+import androidx.lifecycle.lifecycleScope
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.auth.api.identity.ClearTokenRequest
+import com.google.android.gms.common.api.Scope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -57,6 +67,12 @@ class MainActivity : ComponentActivity() {
     private var tts: TextToSpeech? = null
     private var listeningStatus by mutableStateOf("Microfone desligado")
     private var micPermissionLauncher: androidx.activity.result.ActivityResultLauncher<String>? = null
+    private lateinit var youtubeAuthorizationLauncher: ActivityResultLauncher<IntentSenderRequest>
+    private var youtubeAccessToken: String? = null
+    private var youtubeConnected by mutableStateOf(false)
+    private var youtubeStatus by mutableStateOf("Conecte sua conta Google.")
+    private var youtubeEntries by mutableStateOf<List<YouTubeEntry>>(emptyList())
+    private var youtubeSection by mutableStateOf("Curtidas")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,6 +83,14 @@ class MainActivity : ComponentActivity() {
                 listeningStatus = "Permissão do microfone negada"
                 say("Preciso da permissão do microfone para ouvir você.")
             }
+        }
+
+        youtubeAuthorizationLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+            if (result.resultCode == RESULT_OK && result.data != null) {
+                runCatching { Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(result.data!!) }
+                    .onSuccess { acceptYouTubeToken(it.accessToken) }
+                    .onFailure { youtubeStatus = "Não foi possível concluir o login. Tente novamente." }
+            } else youtubeStatus = "Login cancelado."
         }
 
         player = ExoPlayer.Builder(this).build()
@@ -84,10 +108,79 @@ class MainActivity : ComponentActivity() {
                 JarvisScreen(
                     player = player!!,
                     listeningStatus = listeningStatus,
-                    onListen = { startListening() }
+                    onListen = { startListening() },
+                    youtubeStatus = youtubeStatus,
+                    youtubeConnected = youtubeConnected,
+                    youtubeEntries = youtubeEntries,
+                    youtubeSection = youtubeSection,
+                    onConnectYouTube = { connectYouTube() },
+                    onLoadYouTubeSection = { loadYouTubeSection(it) },
+                    onOpenYouTubeItem = { openYouTubeItem(it) },
+                    onDisconnectYouTube = { disconnectYouTube() }
                 )
             }
         }
+    }
+
+    private fun connectYouTube() {
+        youtubeStatus = "Abrindo autorização segura do Google..."
+        val request = AuthorizationRequest.builder()
+            .setRequestedScopes(listOf(Scope("https://www.googleapis.com/auth/youtube.readonly")))
+            .build()
+        Identity.getAuthorizationClient(this).authorize(request)
+            .addOnSuccessListener { authorization ->
+                if (authorization.hasResolution()) {
+                    val pending = authorization.pendingIntent
+                    if (pending != null) youtubeAuthorizationLauncher.launch(
+                        IntentSenderRequest.Builder(pending.intentSender).build()
+                    ) else youtubeStatus = "O Google não retornou a tela de autorização."
+                } else acceptYouTubeToken(authorization.accessToken)
+            }
+            .addOnFailureListener { youtubeStatus = "Falha no login. Confira a configuração OAuth do Google Cloud." }
+    }
+
+    private fun acceptYouTubeToken(token: String?) {
+        if (token.isNullOrBlank()) {
+            youtubeStatus = "O Google não forneceu acesso. Tente novamente."
+            return
+        }
+        youtubeAccessToken = token
+        youtubeConnected = true
+        youtubeStatus = "Conta conectada. Carregando curtidas..."
+        loadYouTubeSection("Curtidas")
+    }
+
+    private fun loadYouTubeSection(section: String) {
+        youtubeSection = section
+        val token = youtubeAccessToken
+        if (token.isNullOrBlank()) {
+            youtubeStatus = "Conecte sua conta Google primeiro."
+            return
+        }
+        youtubeStatus = "Carregando $section..."
+        lifecycleScope.launch {
+            runCatching { withContext(Dispatchers.IO) { YouTubeApi.loadSection(token, section) } }
+                .onSuccess {
+                    youtubeEntries = it
+                    youtubeStatus = if (it.isEmpty()) "Nenhum item encontrado." else "${it.size} itens carregados."
+                }
+                .onFailure { youtubeStatus = "Falha ao carregar. Confira se a YouTube Data API v3 está ativada." }
+        }
+    }
+
+    private fun openYouTubeItem(entry: YouTubeEntry) {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(entry.url))) }
+    }
+
+    private fun disconnectYouTube() {
+        val token = youtubeAccessToken
+        if (!token.isNullOrBlank()) {
+            runCatching { Identity.getAuthorizationClient(this).clearToken(ClearTokenRequest.builder().setToken(token).build()) }
+        }
+        youtubeAccessToken = null
+        youtubeConnected = false
+        youtubeEntries = emptyList()
+        youtubeStatus = "Sessão encerrada neste app."
     }
 
     private fun say(message: String) {
@@ -231,7 +324,15 @@ class MainActivity : ComponentActivity() {
 private fun JarvisScreen(
     player: ExoPlayer,
     listeningStatus: String,
-    onListen: () -> Unit
+    onListen: () -> Unit,
+    youtubeStatus: String,
+    youtubeConnected: Boolean,
+    youtubeEntries: List<YouTubeEntry>,
+    youtubeSection: String,
+    onConnectYouTube: () -> Unit,
+    onLoadYouTubeSection: (String) -> Unit,
+    onOpenYouTubeItem: (YouTubeEntry) -> Unit,
+    onDisconnectYouTube: () -> Unit
 ) {
     var songName by remember { mutableStateOf("Nenhuma música selecionada") }
     var isPlaying by remember { mutableStateOf(false) }
@@ -302,8 +403,37 @@ private fun JarvisScreen(
                     Column(Modifier.padding(18.dp)) {
                         Text("CONEXÕES", color = Color(0xFF65D9FF), style = MaterialTheme.typography.labelLarge)
                         Spacer(Modifier.height(8.dp))
-                        Text("YouTube · Busca pública", color = Color.White, style = MaterialTheme.typography.titleMedium)
-                        Text("Sem entrar na conta Google. A busca abre no YouTube ou no navegador.", color = Color(0xFF9EACC2))
+                        Text("YouTube · Sua conta", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                        Text("Entre pelo login oficial do Google para acessar seus dados.", color = Color(0xFF9EACC2))
+                        if (!youtubeConnected) {
+                            Button(onClick = onConnectYouTube, modifier = Modifier.fillMaxWidth()) {
+                                Text("Entrar com Google")
+                            }
+                            Text(youtubeStatus, color = Color(0xFF9EACC2), style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            Text("Conta conectada", color = Color(0xFF65D9FF))
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                                listOf("Curtidas", "Playlists", "Inscrições", "Perfil").forEach { section ->
+                                    Button(onClick = { onLoadYouTubeSection(section) }, modifier = Modifier.weight(1f)) {
+                                        Text(section, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                            Text("Seção: $youtubeSection", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text(youtubeStatus, color = Color(0xFF9EACC2), style = MaterialTheme.typography.bodySmall)
+                            youtubeEntries.forEach { entry ->
+                                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF1A293D))) {
+                                    Column(Modifier.padding(12.dp)) {
+                                        Text(entry.title, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                        if (entry.subtitle.isNotBlank()) Text(entry.subtitle, color = Color(0xFF9EACC2), style = MaterialTheme.typography.bodySmall)
+                                        Button(onClick = { onOpenYouTubeItem(entry) }) { Text("Abrir no YouTube") }
+                                    }
+                                }
+                            }
+                            Button(onClick = onDisconnectYouTube, modifier = Modifier.fillMaxWidth()) {
+                                Text("Desconectar deste app")
+                            }
+                        }
                         Spacer(Modifier.height(12.dp))
                         OutlinedTextField(
                             value = youtubeQuery,
