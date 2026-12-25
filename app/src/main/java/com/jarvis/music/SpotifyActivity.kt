@@ -243,7 +243,7 @@ class SpotifyActivity : ComponentActivity() {
                     "${items.count { it.kind == "playlist" }} playlists e ${items.count { it.kind == "track" }} músicas curtidas carregadas."
                 }
             }.onFailure { error ->
-                status = "Falha ao carregar biblioteca. Talvez seja necessário conectar novamente."
+                status = "Falha ao carregar biblioteca: ${error.message ?: error.javaClass.simpleName}"
                 android.util.Log.e("JARVIS_SPOTIFY", "Spotify library request failed", error)
             }
             isLoading = false
