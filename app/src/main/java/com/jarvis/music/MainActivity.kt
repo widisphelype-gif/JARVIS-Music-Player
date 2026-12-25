@@ -384,6 +384,12 @@ private fun JarvisScreen(
             Text("AI MUSIC SYSTEM", color = Color(0xFF8A9BB5), style = MaterialTheme.typography.labelMedium)
             Spacer(Modifier.height(12.dp))
             Button(
+                onClick = { context.startActivity(Intent(context, MusicServicesActivity::class.java)) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Configurações • Serviços de música")
+            }
+            Button(
                 onClick = { context.startActivity(Intent(context, SpotifyActivity::class.java)) },
                 modifier = Modifier.fillMaxWidth()
             ) {
