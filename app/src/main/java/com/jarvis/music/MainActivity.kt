@@ -115,7 +115,9 @@ class MainActivity : ComponentActivity() {
                             listeningStatus = "Ouvindo sua voz..."
                         }
 
-                        override fun onRmsChanged(rmsdB: Float) = Unit
+                        override fun onRmsChanged(rmsdB: Float) {
+                            // O Android controla automaticamente o ganho do microfone.
+                        }
                         override fun onBufferReceived(buffer: ByteArray?) = Unit
 
                         override fun onEndOfSpeech() {
@@ -129,7 +131,7 @@ class MainActivity : ComponentActivity() {
                                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Permissão do microfone necessária."
                                 SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
                                     "Sem conexão com a internet para reconhecer a voz."
-                                SpeechRecognizer.ERROR_NO_MATCH -> "Não entendi. Tente falar mais perto do microfone."
+                                SpeechRecognizer.ERROR_NO_MATCH -> "Não reconheci a frase. Fale normalmente e confira se o microfone está desobstruído."
                                 SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "O microfone está ocupado. Tente novamente."
                                 SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Não ouvi nada. Toque e fale logo depois."
                                 else -> "Não consegui ouvir. Toque para tentar novamente."
@@ -157,17 +159,19 @@ class MainActivity : ComponentActivity() {
                         override fun onEvent(eventType: Int, params: Bundle?) = Unit
                     })
                 }
-            } else {
-                speechRecognizer?.cancel()
             }
 
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "pt-BR")
-                putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true)
+                // Usa reconhecimento online quando disponível para melhorar a compreensão da fala.
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1_000L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1_500L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
             }
 
