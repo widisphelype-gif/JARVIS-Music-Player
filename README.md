@@ -63,3 +63,30 @@ Documentação oficial:
 - OpenAI: https://developers.openai.com/api/reference/overview
 - Gemini: https://ai.google.dev/gemini-api/docs
 - Claude: https://platform.claude.com/docs/en/api/overview
+
+
+## JARVIS para PC (Windows e Linux)
+
+A versão desktop fica em `desktop/` e usa Electron. Ela inclui:
+- Player de arquivos locais e busca de prévias públicas.
+- Controles de reprodução, playlists locais e atalhos de teclado.
+- Equalizador com presets de graves, voz, agudos e flat.
+- Assistente IA selecionável: OpenAI, Gemini ou Claude.
+- Comandos por voz sob demanda, usando o reconhecimento disponível no sistema.
+- Temas roxo, azul e verde.
+
+### Gerar o aplicativo
+Entre na pasta `desktop` e execute:
+
+```bash
+npm install
+npm start
+```
+
+Para gerar o instalador:
+
+```bash
+npm run dist
+```
+
+O GitHub Actions também gera artefatos para Windows e Linux quando houver alterações em `desktop/`. A integração de Spotify, YouTube Music e TIDAL ainda não está habilitada na versão desktop. A busca pública reproduz apenas prévias disponibilizadas pelo catálogo. A chave da IA é guardada no armazenamento local do perfil do aplicativo; não use um computador compartilhado para salvar uma chave pessoal.
