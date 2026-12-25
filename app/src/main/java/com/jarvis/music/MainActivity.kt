@@ -468,7 +468,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun JarvisModernScreen(
+private fun JarvisLegacyScreen(
     player: ExoPlayer,
     listeningStatus: String,
     searchStatus: String,
